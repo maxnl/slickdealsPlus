@@ -75,6 +75,14 @@ question the previous one could not, and re-reading for consistency will now fin
 resolution, and `noAds`'s DOM-insertion interception. Nothing suggests a problem there; it simply has
 not been read line by line.
 
+**The browser-side worklist lives in [`BROWSER-CHECKS.md`](BROWSER-CHECKS.md).** It gathers the
+things that cannot be settled from this container - the menu-color fallbacks §5 will not let us ship
+on reasoning alone, a real capture to replace the stale `docs/menu.png`, and the ad blocking, card
+processing and `fixCSS()`/`SETTINGS` paths that no browser has ever been pointed at. **None of it is
+open work**: it is unverified, which is a different thing, and §3 stays empty. Results from it get
+filed per the table at the foot of that file - a browser confirmation is an appended row in §1c, and
+nothing else.
+
 The methods worth reusing, from the sessions that produced the above:
 
 **Measure the panel by forcing it open, never by asking a human to click.** The panel is held open by
