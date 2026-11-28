@@ -4,7 +4,7 @@
 // @namespace    V@no
 // @description  Various enhancements, such as ad-block, price difference and more.
 // @match        https://slickdeals.net/*
-// @version      26.11.36
+// @version      26.11.35
 // @license      MIT
 // @homepageURL  https://github.com/maxnl/slickdealsPlus
 // @supportURL   https://github.com/maxnl/slickdealsPlus/issues
@@ -20,7 +20,7 @@
 "use strict";
 
 console.log("Slickdeals+ is starting");
-const VERSION = "26.11.36";
+const VERSION = "26.11.35";
 /* Display only, deliberately kept out of VERSION.
  *
  * VERSION is not just a label: resolveUrl() sends it as a path segment to the
@@ -34,8 +34,8 @@ const VERSION = "26.11.36";
  * the link cache are keyed by the literals in LocalStorageName, not by script
  * identity, so renaming the script cannot orphan them. */
 const FORK = "maxnl fork";
-const CHANGES = `! blocked ad scripts no longer break the page's own Google tag loader on classic pages
-# the script is disabled where it sits instead of being removed`;
+const CHANGES = `! Amazon size and color links go to their own product, not the page with no size picked
+# read from the ASIN the link itself states - no request needed`;
 const linksData = {}; //Object containing data for links.
 const processedMarker = "℗"; //class name indicating that the element has already been processed
 
@@ -586,9 +586,6 @@ const trim = t => ("" + t).trim();
  * @param {HTMLElement} parent - The HTML element to check for ads.
  * @returns {void}
  */
-/* Type given to a blocked script that is left in the page; see the sweep. */
-const SCRIPT_DISARMED = "text/x-sdp-blocked";
-
 const noAds = (() =>
 {
 	const isNoAds = SETTINGS.noAds;
@@ -1038,7 +1035,7 @@ const noAds = (() =>
 				}
 				// debug(debugPrefix + "allowed%c iframe", colors[0], colors.iframe, node.src, CLONE(isAds.result), node);
 			}
-			else if (node instanceof HTMLScriptElement && node.type !== "application/json" && node.type !== SCRIPT_DISARMED)
+			else if (node instanceof HTMLScriptElement && node.type !== "application/json")
 			{
 				const url = node.src;
 				const textContent = node.textContent;
@@ -1052,24 +1049,7 @@ const noAds = (() =>
 						[node],
 						textContent,
 					);
-					/* Disarmed in place, not removed.
-					 *
-					 * Page code holds references to script elements it found earlier.
-					 * The classic layout's Google tag loader does
-					 * `f = getElementsByTagName("script")[0]` while the page parses,
-					 * then queues `f.parentNode.insertBefore(j, f)` to run later.
-					 * When the sweep removed that first script, `f` was detached by
-					 * the time the queue ran, and the page threw
-					 * `Cannot read properties of null (reading 'insertBefore')` on
-					 * every load (thread 19856376; gone with the script off).
-					 *
-					 * A script type the browser does not run blocks it exactly as
-					 * well as removing it: the sweep sees a parser-inserted script
-					 * before the parser prepares it, and a script that has already
-					 * been prepared runs even if removed, so removal never bought
-					 * anything over this. The element stays where it was, so every
-					 * reference to it stays valid. */
-					node.type = SCRIPT_DISARMED;
+					node.remove();
 					continue;
 				}
 				// debug(debugPrefix + "allowed%c script", colors[0], colors.script, url, textContent, CLONE(isAds.result));

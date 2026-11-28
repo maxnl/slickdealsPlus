@@ -6,7 +6,7 @@ Working reference for [maxnl/slickdealsPlus](https://github.com/maxnl/slickdeals
 | | |
 |---|---|
 | Forked from | `95d2d25`, 2025-07-19, upstream **v25.7.18** |
-| Current | **v26.11.36** |
+| Current | **v26.11.35** |
 | Diff since fork | `git diff --numstat 95d2d25 HEAD -- 'Slickdeals+.user.js'` — +1626 / −82 at 26.11.34 |
 | Files added | `.gitignore`, `.github/workflows/release.yml`, `.github/undef-check.mjs`, `MAINTAINING.md`, this file, `docs/` (2 screenshots), `test/` (5 harnesses + README) |
 | Files deleted | `CNAME`, `CHANGES.html` |
@@ -94,7 +94,6 @@ Earlier versions are reconstructed from the file at each merge.
 | 26.11.33 | [#71](https://github.com/maxnl/slickdealsPlus/pull/71) | **Clicking Changes closed the menu instead of opening the changelog**, plus the label, `more`, the panel height and washed-out comment entries |
 | 26.11.34 | — | Guards the two remaining `$$` dereferences - `setColors.update()` and `updateLinks()` - found by audit, not by a failure |
 | 26.11.35 | — | **Amazon size and color links resolved to the parent product** - every variant of thread 20408895 landed on `B0GT75P1X1`; the anchor's own `data-aps-asin` is now used directly |
-| 26.11.36 | — | A blocked ad script is disabled in place, not removed - the classic layout's Google tag loader held the first `<script>` and threw `insertBefore` on null |
 
 ---
 
