@@ -4,7 +4,7 @@
 // @namespace    V@no
 // @description  Various enhancements, such as ad-block, price difference and more.
 // @match        https://slickdeals.net/*
-// @version      26.11.34
+// @version      26.11.35
 // @license      MIT
 // @homepageURL  https://github.com/maxnl/slickdealsPlus
 // @supportURL   https://github.com/maxnl/slickdealsPlus/issues
@@ -20,7 +20,7 @@
 "use strict";
 
 console.log("Slickdeals+ is starting");
-const VERSION = "26.11.34";
+const VERSION = "26.11.35";
 /* Display only, deliberately kept out of VERSION.
  *
  * VERSION is not just a label: resolveUrl() sends it as a path segment to the
@@ -34,8 +34,8 @@ const VERSION = "26.11.34";
  * the link cache are keyed by the literals in LocalStorageName, not by script
  * identity, so renaming the script cannot orphan them. */
 const FORK = "maxnl fork";
-const CHANGES = `! guards the last two places where a missing element could stop the script
-# found by auditing the runtime paths rather than by anything failing`;
+const CHANGES = `! Amazon size and color links go to their own product, not the page with no size picked
+# read from the ASIN the link itself states - no request needed`;
 const linksData = {}; //Object containing data for links.
 const processedMarker = "℗"; //class name indicating that the element has already been processed
 
@@ -2074,7 +2074,13 @@ const processLinks = (node, force) =>
 		 * remaining link - the same failure shape as the return-vs-continue bug.
 		 * Leftover from when u2 was extracted with a regex, which did hand back
 		 * the raw encoded value and so needed decoding. */
-		let url = queryObject.has("u2") ? queryObject.get("u2") : SETTINGS(key);
+		/* Read in order of how directly the link states where it goes: `u2` is
+		 * the destination itself, an anchor's ASIN names the exact product, and
+		 * only then is the cache - which holds resolver answers - consulted. The
+		 * ASIN outranks the cache deliberately: a cached answer for one of these
+		 * links is the parent product, which is exactly what this replaces. */
+		const stated = queryObject.has("u2") ? "" : statedDestination(elLink);
+		let url = queryObject.has("u2") ? queryObject.get("u2") : stated || SETTINGS(key);
 
 		const aLinks = linksData[key] || [elLink];
 		const isInited = aLinks.resolved !== undefined;
@@ -2132,7 +2138,7 @@ const processLinks = (node, force) =>
 			 * and costs nothing; anything else came from the resolver, either just
 			 * now or from the cache - only resolver responses are ever written to
 			 * it, so the distinction stays clean. */
-			const isLocal = queryObject.has("u2");
+			const isLocal = queryObject.has("u2") || Boolean(stated);
 			/* A cached destination is applied as it stands, never re-checked.
 			 *
 			 * Everything now in the cache was written by this version's logic and
@@ -2716,6 +2722,44 @@ const hostOf = value => ("" + value).toLowerCase()
  * @returns {boolean} true if the value can be believed as a hostname.
  */
 const isHostShaped = value => /^[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}$/.test(value);
+
+/**
+ * The destination an Amazon link states outright, read from the anchor.
+ *
+ * Slickdeals writes the product on the anchor itself: `data-aps-asin` holds
+ * the ASIN, and `data-product-exitwebsite` the store's host. Where both are
+ * present the destination is already known, so nothing has to be asked.
+ *
+ * The resolver cannot give a size or color variant back. Measured on
+ * thread 20408895 in a real browser session: twelve size links, each anchor
+ * stating its own ASIN, all came back as one product - B0GT75P1X1, the
+ * page with no size picked. That held under every way of asking: the natural
+ * id, the id with `pno` added, and the perturbed id askFor() chose. The
+ * service follows the chain itself and Amazon lands it on the parent
+ * product, so no choice of id can fix it, and the host check cannot see it
+ * - the answer is on amazon.com, as stated.
+ *
+ * Only an Amazon host qualifies, because an ASIN means nothing anywhere
+ * else. That is a fact about the attribute, not a list of destinations: no
+ * other store has an ASIN to state. An ASIN not shaped like one is ignored,
+ * and the link falls through to the resolver exactly as before.
+ * @function
+ * @param {HTMLElement} elLink - The anchor.
+ * @returns {string} `https://www.<host>/dp/<ASIN>`, or "" if none is stated
+ */
+const statedDestination = elLink =>
+{
+	const dataset = elLink && elLink.dataset;
+	if (!dataset)
+		return "";
+
+	const asin = ("" + (dataset.apsAsin || "")).trim().toUpperCase();
+	const host = hostOf(dataset.productExitwebsite || "");
+	if (!/^[\dA-Z]{10}$/.test(asin) || !/^amazon(?:\.[a-z]{2,3}){1,2}$/.test(host))
+		return "";
+
+	return "https://www." + host + "/dp/" + asin;
+};
 
 /* How long a link that resolved to nothing usable is left alone before being
  * tried again. Long enough that an unresolvable link stops costing two requests
