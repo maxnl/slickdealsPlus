@@ -6,12 +6,12 @@ Working reference for [maxnl/slickdealsPlus](https://github.com/maxnl/slickdeals
 | | |
 |---|---|
 | Forked from | `95d2d25`, 2025-07-19, upstream **v25.7.18** |
-| Current | **v26.11.36** |
+| Current | **v26.11.37** |
 | Diff since fork | `git diff --numstat 95d2d25 HEAD -- 'Slickdeals+.user.js'` — +1626 / −82 at 26.11.34 |
 | Files added | `.gitignore`, `.github/workflows/release.yml`, `.github/undef-check.mjs`, `MAINTAINING.md`, this file, `docs/` (2 screenshots), `test/` (5 harnesses + README) |
 | Files deleted | `CNAME`, `CHANGES.html` |
 
-Upstream has not released since 25.7.18. Its scheme is `YY.M.D` — a date. Ours is a plain
+Upstream released 26.9.12 ("adapted to new layout") after a long gap; it was ported in 26.11.37, updated to the markup live in Nov 2026. Its scheme is `YY.M.D` — a date. Ours is a plain
 incrementing counter and does **not** correspond to upstream's. See
 [`VERSION` is load-bearing](#version-is-load-bearing) for why it carries no fork suffix.
 
@@ -95,6 +95,7 @@ Earlier versions are reconstructed from the file at each merge.
 | 26.11.34 | — | Guards the two remaining `$$` dereferences - `setColors.update()` and `updateLinks()` - found by audit, not by a failure |
 | 26.11.35 | — | **Amazon size and color links resolved to the parent product** - every variant of thread 20408895 landed on `B0GT75P1X1`; the anchor's own `data-aps-asin` is now used directly |
 | 26.11.36 | — | **A link resolving to an affiliate hop stopped there** - thread 20414715's `underarmour.com` link landed on `awin1.com/cread.php?...&ued=<shop URL>`; an answer off the stated host now takes the embedded URL that is on it |
+| 26.11.37 | — | **Modern layout: the menu crashed on the header's new mobile-only item, and nothing was processed** - ported upstream 26.9.12 and updated to today's markup (`dealCardGridV2`, `dealCardListViewV3`, `dealDetailsMainBlock`/`StickyBar`, `frontpageDesktop`); measured on saved live pages: 0 -> 335 front-page prices, 0 -> 40 search |
 
 ---
 
