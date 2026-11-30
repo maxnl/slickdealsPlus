@@ -16,6 +16,7 @@ that is a reason to restructure the script, not to model it.
 | `answers.js` | three consecutive page loads over six real link shapes — request counts, cache behavior, and that deal-body variants keep their own ASINs |
 | `stability.js` | the cost of a link that stays unresolvable, and that the retry id is deterministic |
 | `stated.js` | `statedDestination()` — an Amazon anchor's own `data-aps-asin` becomes its destination; non-ASINs, non-Amazon hosts and lookalike domains are ignored |
+| `embedded.js` | `embeddedDestination()` — an answer off the stated host takes the URL on that host from its own parameters (Awin's `ued`, nested and double-encoded); lookalikes, other shops and anchors stating nothing are left alone |
 | `cachekey.js` | what `getCacheKey()` must drop (everything that rotates between loads) and must keep (everything that separates two links) — including the block a link sits in: replies, the wiki, and featured comments, each asserted to key differently for the identical URL and anchor text |
 
 ## Do they actually catch anything?

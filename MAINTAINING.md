@@ -474,7 +474,7 @@ Run all of these; the workflow only runs the first three.
 node --check 'Slickdeals+.user.js'
 npm install --no-save eslint globals && node .github/undef-check.mjs 'Slickdeals+.user.js'
 sed -n '/^})(`/,$p' 'Slickdeals+.user.js' | grep -c '`\|\${'      # must print 2
-node test/unit.js && node test/cachekey.js && node test/answers.js && node test/stability.js && node test/stated.js
+node test/unit.js && node test/cachekey.js && node test/answers.js && node test/stability.js && node test/stated.js && node test/embedded.js
 ```
 
 - **Verify anything the gates cannot cover *before* merging, by injecting it into a live page.**

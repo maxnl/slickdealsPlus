@@ -4,7 +4,7 @@
 // @namespace    V@no
 // @description  Various enhancements, such as ad-block, price difference and more.
 // @match        https://slickdeals.net/*
-// @version      26.11.35
+// @version      26.11.37
 // @license      MIT
 // @homepageURL  https://github.com/maxnl/slickdealsPlus
 // @supportURL   https://github.com/maxnl/slickdealsPlus/issues
@@ -20,7 +20,7 @@
 "use strict";
 
 console.log("Slickdeals+ is starting");
-const VERSION = "26.11.35";
+const VERSION = "26.11.37";
 /* Display only, deliberately kept out of VERSION.
  *
  * VERSION is not just a label: resolveUrl() sends it as a path segment to the
@@ -34,8 +34,10 @@ const VERSION = "26.11.35";
  * the link cache are keyed by the literals in LocalStorageName, not by script
  * identity, so renaming the script cannot orphan them. */
 const FORK = "maxnl fork";
-const CHANGES = `! Amazon size and color links go to their own product, not the page with no size picked
-# read from the ASIN the link itself states - no request needed`;
+const CHANGES = `! modern layout: the settings menu never appeared, and no card was processed
+! modern layout: free, price-difference and vote highlighting on the front page, search and deal pages
+! links that resolved to an affiliate page now go on to the shop the link names
+# ported from upstream 26.9.12 and updated to the markup Slickdeals serves today`;
 const linksData = {}; //Object containing data for links.
 const processedMarker = "℗"; //class name indicating that the element has already been processed
 
@@ -1353,7 +1355,23 @@ const initMenu = elNav =>
 		return elLi;
 	};//createMenuItem
 
-	const elMenu = elNav.lastElementChild.cloneNode(true);
+	/* Clone the last item that has every part used below, not simply the last
+	 * item. The Blueprint header now ends in a mobile-only link with no text, no
+	 * button and no list, so cloning it threw on the navItemText lookup and the
+	 * menu never mounted on the modern layout (seen Nov 2026; upstream 26.9.12
+	 * found the same). The classic fallback host's last child qualifies, so
+	 * that path picks exactly what it always did. Upstream's version asks for a
+	 * .slickdealsHeader__dropdown inside the item, which the fallback host
+	 * cannot satisfy - its dropdown is the item itself - hence parts, not that. */
+	const hasMenuParts = element => element.querySelector(".slickdealsHeader__navItemText")
+		&& element.querySelector("p")
+		&& element.querySelector("ul")
+		&& element.querySelector("div[role='button']");
+	const elMenuTemplate = [...elNav.children].reverse().find(hasMenuParts);
+	if (!elMenuTemplate)
+		return;
+
+	const elMenu = elMenuTemplate.cloneNode(true);
 	initMenu.elMenu = elMenu;
 	datasets.__target.push(elMenu.dataset, elMenu.querySelector(".slickdealsHeader__navItemText").dataset);
 	initMenu.elHeader = elNav;
@@ -1778,12 +1796,18 @@ new MutationObserver(mutations =>
 			if (node.classList.contains(processedMarker))
 				continue;
 
-			// create menu and attach to the header
-			if (node.matches(".slickdealsHeader__hamburgerDropdown .slickdealsHeader__linkSection"))
+			/* Create the menu when the nav list is added, or when an ancestor
+			 * holding it is - the client-side renderer can insert the whole
+			 * header at once. From upstream 26.9.12. */
+			const menuSelector = ".slickdealsHeader__hamburgerDropdown .slickdealsHeader__linkSection";
+			if (node.matches(menuSelector))
 			{
 				initMenu(node);
 				continue;
 			}
+			const elAddedNav = node.querySelector(menuSelector);
+			if (elAddedNav)
+				initMenu(elAddedNav);
 			processCards(node);
 			processLinks(node);
 		}
@@ -1838,6 +1862,19 @@ const processCards = (node, force) =>
 				 * either. */
 				`.dealCardList__salePrice${processed},` +
 				`.dealDetailsMainDesktopBlock__finalPrice${processed},` +
+				/* Redesigned pages, checked against the live markup in Nov 2026.
+				 * Each keeps its final and list price as siblings in one
+				 * container, which is what the list-price lookup below expects.
+				 * The first four are live today; the last three are from
+				 * upstream 26.9.12 and were not on any page sampled, kept in
+				 * case Slickdeals still serves them to some visitors. */
+				`.dealCardGridV2__finalPrice${processed},` + // front page grid
+				`.dealCardListViewV3__finalPrice${processed},` + // search results
+				`.dealDetailsMainBlock__finalPrice${processed},` + // deal page
+				`.dealDetailsStickyBar__finalPrice${processed},` + // deal page, sticky bar
+				`.dealCardV3__price${processed},` +
+				`.dealCardListView__finalPrice${processed},` +
+				`.dealCardGrid__finalPrice${processed},` +
 				`.dealPrice${processed},` +
 				/* Classic layout. Its price carries no class at all - it is a bare
 				 * <b> inside <span class="dealblocktext"><strong>. The shipping line
@@ -1880,7 +1917,20 @@ const processCards = (node, force) =>
 
 		}
 		const elPriceRetail = $$(".retailPrice", elParent);
-		const elPriceOld = $$(".oldListPrice, .dealCard__originalPrice, .bp-p-dealCard_originalPrice, .dealDetailsMainDesktopBlock__listPrice", elParent);
+		const elPriceOld = $$(
+			".oldListPrice, " +
+			".dealCard__originalPrice, " +
+			".bp-p-dealCard_originalPrice, " +
+			".dealDetailsMainDesktopBlock__listPrice, " +
+			".dealCardGridV2__listPrice, " +
+			".dealCardListViewV3__listPrice, " +
+			".dealDetailsMainBlock__listPrice, " +
+			".dealDetailsStickyBar__listPrice, " +
+			".dealCardV3__originalPrice, " +
+			".dealCardListView__listPrice, " +
+			".dealCardGrid__listPrice",
+			elParent
+		);
 		// make sure price element is in it's own wrapper
 		if (elParent.matches(".bp-c-card_content, .dealDetailsPriceInfo"))
 		{
@@ -1922,6 +1972,7 @@ const processCards = (node, force) =>
 			"div[data-type='fpdeal']," +
 			"div.resultRow," +
 			"div.dealRow," + //list view on /deals/
+			"div.relatedDealsCarousel__feedItem," + // deal page recommendations (upstream 26.9.12)
 			"div[data-role='frontpageDealContent']," +
 			"div.dealitem"
 		);
@@ -1988,6 +2039,8 @@ const highlightCards = node =>
 		nlItems = [node];
 	else
 		nlItems = $$(	"li.frontpageGrid__feedItem," + //front page
+						"li.searchPageGrid__feedItem," + // search results
+						"div.relatedDealsCarousel__feedItem," + // deal page recommendations (upstream 26.9.12)
 						"li.carousel__slide," + // front page carousel
 						"li.categoryPageDealGrid__feedItem," + // https://slickdeals.net/deals/
 						"li.bp-p-dealCard," + // https://slickdeals.net/deals/watches/
@@ -2005,6 +2058,8 @@ const highlightCards = node =>
 		const elCard = nlItems[i];
 		const elVotes = elCard.querySelector(
 			".dealCardSocialControls__voteCount," + //front page
+			".dealCardVoting__dealScoreText," + // front page grid, Nov 2026
+			".dealCardVoting__dealScoreButton," + // search results, Nov 2026
 			".bp-p-votingThumbsPopup_voteCount," + // https://slickdeals.net/deals/watches/
 			".ratingCol.stats>.num," + //search result
 			".ratingCol>.ratingNum," + //search result
@@ -2133,6 +2188,8 @@ const processLinks = (node, force) =>
 			if (Array.isArray(url))
 				url = url[0];
 
+			url = embeddedDestination(elLink, url);
+
 			/* Record where this destination came from, so the two settings can
 			 * govern their own path. A u2 value is read straight out of the link
 			 * and costs nothing; anything else came from the resolver, either just
@@ -2207,7 +2264,7 @@ const processLinks = (node, force) =>
 				/* The body is XOR'd against the id it was asked for, so this must
 				 * decode with ask.id and not the natural id - they differ whenever
 				 * askFor() chose a unique one. */
-				response = decodeResolved(ask.id, response);
+				response = embeddedDestination(elLink, decodeResolved(ask.id, response));
 				try
 				{
 					if (!response)
@@ -3016,6 +3073,74 @@ const isDestinationPlausible = (() =>
 })();
 
 /**
+ * The stated destination, when an answer carries it inside its own URL.
+ *
+ * Affiliate networks wrap the shop's URL in a parameter of their own. Thread
+ * 20414715 has the case: a link stating `underarmour.com` resolved to
+ * `awin1.com/cread.php?...&ued=https%3A%2F%2Fwww.underarmour.com%2F...`. The
+ * answer was accepted as it stood, because a link asked under an id unique to
+ * it skips the host check - a cross-host answer there can be a genuine
+ * redirect (see processLinks()) - so the Awin hop was applied and cached.
+ *
+ * Nothing here knows about Awin, or about any network. The anchor states
+ * where it goes; if the answer is elsewhere and one of its own parameters is
+ * a URL on the stated host, that parameter is the destination. A parameter
+ * on any other host is ignored, so an answer holding unrelated URLs - a
+ * return address, a tracking callback - is left exactly as it was, and an
+ * anchor stating nothing is never touched. Nested wrappers are followed a
+ * few levels, and a value encoded twice is decoded once more.
+ * @function
+ * @param {HTMLElement} elLink - The anchor, for the host it states.
+ * @param {string} url - The destination as resolved, unwrapped or cached.
+ * @returns {string} the URL on the stated host, or `url` unchanged
+ */
+const embeddedDestination = (elLink, url, depth = 0) =>
+{
+	if (!url || isDestinationPlausible(elLink, url))
+		return url;
+
+	let params;
+	try
+	{
+		params = new URL(url).searchParams;
+	}
+	catch
+	{
+		return url;
+	}
+	for (const value of params.values())
+	{
+		let candidate = value.trim();
+		if (/^https?%3a/i.test(candidate))
+		{
+			try
+			{
+				candidate = decodeURIComponent(candidate);
+			}
+			catch
+			{
+				continue;
+			}
+		}
+		if (!/^https?:\/\//i.test(candidate))
+			continue;
+
+		if (isDestinationPlausible(elLink, candidate))
+			return candidate;
+
+		/* A URL on some other host may itself be a wrapper around the stated
+		 * one. Followed a few levels, and taken only if it gets there. */
+		if (depth < 2)
+		{
+			const inner = embeddedDestination(elLink, candidate, depth + 1);
+			if (inner !== candidate)
+				return inner;
+		}
+	}
+	return url;
+};
+
+/**
  * Injects custom CSS into the document.
  *
  * @function
@@ -3144,13 +3269,13 @@ const init = () =>
 	window.addEventListener("load", mountMenu, false);
 	document.head.append(style);
 
-	//for some reason observer failed to process everything while page is still loading, so we do it manually
-	const elPageContent = $$("pageContent");
-	if (elPageContent)
-	{
-		processCards(elPageContent);
-		processLinks(elPageContent);
-	}
+	/* One document-wide pass after parsing. This used to cover #pageContent
+	 * only, which the classic pages have and the redesigned ones do not, so
+	 * there the observer was the only thing processing cards and links. The
+	 * processed marker keeps a second look at anything already done cheap.
+	 * From upstream 26.9.12. */
+	processCards(document);
+	processLinks(document);
 	/* Score highlighting otherwise only runs from processCards(), i.e. only for
 	 * cards whose price element was recognized. On the classic layout the vote
 	 * count is readable even when the price markup is not, so drive it once
@@ -3161,7 +3286,12 @@ const init = () =>
 	debug(GM_info.script.name, "v" + VERSION, "initialized");
 };//init()
 
-document.addEventListener("DOMContentLoaded", init, false);
+/* Tampermonkey can inject after DOMContentLoaded on a restored or cached page,
+ * and the listener would then never fire. From upstream 26.9.12. */
+if (document.readyState === "loading")
+	document.addEventListener("DOMContentLoaded", init, false);
+else
+	init();
 })(`:root
 {
 	--colorMix: in srgb;
@@ -3290,7 +3420,12 @@ body.darkMode li.free
  * .dealCardList, which exists only in this view. */
 li.free > .dealCardList,
 li.highlightDiff > .dealCardList,
-li.highlightRating > .dealCardList
+li.highlightRating > .dealCardList,
+/* Redesigned cards (Nov 2026) paint their own background
+ * (var(--color-speciality-card) on .dealCardGridV2) over the li, so the
+ * highlight has to be painted on the card itself. The last three are
+ * upstream 26.9.12's names, not on any page sampled. */
+:is(li, div):is(.free, .highlightDiff, .highlightRating) > :is(.dealCardGridV2, .dealCardListViewV3, .dealCardV3, .dealCardListView, .dealCardGrid)
 {
 	background-color: var(--backgroundColor);
 }
@@ -3498,6 +3633,8 @@ a:hover > a.overlayUrl
 
 html.hideSideColumn #pageContent #sideColumn, /* side column */
 html.hideSideColumn aside.slickdealsSidebar.redesignFrontpageDesktop__sidebar, /* side column */
+html.hideSideColumn aside.slickdealsSidebar.frontpageDesktop__sidebar, /* side column, front page Nov 2026 */
+html.hideSideColumn #pageContent .stickyRightRailWrapper, /* side column, from upstream 26.9.12 */
 .displayAdContainer, /* ads */
 .mobileAdFluid, /* ads */
 #colorClose,
@@ -3581,13 +3718,13 @@ html.freeOnly.ratingOnly.highlightRating.diffOnly.highlightDiff .frontpageGrid l
  * createMenuItem() calls are commented out - but they are kept in step with
  * freeOnly so that re-enabling them does not reopen this same gap on exactly
  * these two layouts. */
-html.freeOnly :is(div.dealitem, div.resultRow, div.dealRow):not(.free),
-html.diffOnly.highlightDiff :is(div.dealitem, div.resultRow, div.dealRow):not(.highlightDiff),
-html.ratingOnly.highlightRating :is(div.dealitem, div.resultRow, div.dealRow):not(.highlightRating),
-html.freeOnly.diffOnly.highlightDiff :is(div.dealitem, div.resultRow, div.dealRow):not(.highlightDiff,.free),
-html.freeOnly.ratingOnly.highlightRating :is(div.dealitem, div.resultRow, div.dealRow):not(.highlightRating,.free),
-html.ratingOnly.highlightRating.diffOnly.highlightDiff :is(div.dealitem, div.resultRow, div.dealRow):not(.highlightDiff,.highlightRating),
-html.freeOnly.ratingOnly.highlightRating.diffOnly.highlightDiff :is(div.dealitem, div.resultRow, div.dealRow):not(.highlightDiff,.highlightRating,.free)
+html.freeOnly :is(div.dealitem, div.resultRow, div.dealRow, li.searchPageGrid__feedItem, div.relatedDealsCarousel__feedItem):not(.free),
+html.diffOnly.highlightDiff :is(div.dealitem, div.resultRow, div.dealRow, li.searchPageGrid__feedItem, div.relatedDealsCarousel__feedItem):not(.highlightDiff),
+html.ratingOnly.highlightRating :is(div.dealitem, div.resultRow, div.dealRow, li.searchPageGrid__feedItem, div.relatedDealsCarousel__feedItem):not(.highlightRating),
+html.freeOnly.diffOnly.highlightDiff :is(div.dealitem, div.resultRow, div.dealRow, li.searchPageGrid__feedItem, div.relatedDealsCarousel__feedItem):not(.highlightDiff,.free),
+html.freeOnly.ratingOnly.highlightRating :is(div.dealitem, div.resultRow, div.dealRow, li.searchPageGrid__feedItem, div.relatedDealsCarousel__feedItem):not(.highlightRating,.free),
+html.ratingOnly.highlightRating.diffOnly.highlightDiff :is(div.dealitem, div.resultRow, div.dealRow, li.searchPageGrid__feedItem, div.relatedDealsCarousel__feedItem):not(.highlightDiff,.highlightRating),
+html.freeOnly.ratingOnly.highlightRating.diffOnly.highlightDiff :is(div.dealitem, div.resultRow, div.dealRow, li.searchPageGrid__feedItem, div.relatedDealsCarousel__feedItem):not(.highlightDiff,.highlightRating,.free)
 {
 	display: none;
 }
@@ -4085,6 +4222,8 @@ html.updated .sdp-updated
 
 html.showDiff .bp-p-dealCard_priceContainer[data-deal-diff]::after, /* mobile */
 html.showDiff .dealDetailsMainDesktopBlock__priceBlock[data-deal-diff]::after, /* deal details page */
+html.showDiff .dealDetailsMainBlock__price[data-deal-diff]::after, /* deal details page, Nov 2026 */
+html.showDiff .dealDetailsStickyBar__price[data-deal-diff]::after, /* deal details sticky bar, Nov 2026 */
 html.showDiff .dealDetailsPriceInfo[data-deal-diff]::after, /* deal details page */
 html.showDiff .cardPriceInfo[data-deal-diff]::after, /* https://slickdeals.net/deals/* */
 html.showDiff .priceCol > .prices[data-deal-diff]::after, /* search result */
@@ -4100,6 +4239,26 @@ html.showDiff a[data-deal-diff]::after /* deal list page */
 html.showDiff .bp-p-dealCard_priceContainer[data-deal-diff]::after /* mobile */
 {
 	padding-left: 8px;
+}
+
+/* Front page grid cards (Nov 2026). The price row is one fixed-height line that
+ * does not wrap and clips, so the difference cannot go underneath as it does
+ * elsewhere. Placed after the prices, it squeezed them instead: every price
+ * rendered as "$.." (measured: $9.99 at 25px in a 162px row). So the prices
+ * keep their width and the difference gives way first, with an ellipsis. */
+html.showDiff .dealCardGridV2__priceRow[data-deal-diff]::after
+{
+	width: auto;
+	min-width: 0;
+	flex: 0 1 auto;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.dealCardGridV2__priceRow[data-deal-diff] > :is(.dealCardGridV2__finalPrice, .dealCardGridV2__listPrice)
+{
+	flex-shrink: 0;
 }
 
 .dealCard--priceTitleVariant .dealCard__content[data-v-ID]
@@ -4257,12 +4416,14 @@ body.colorClose #colorClose
 }
 
 html.hideSideColumn #pageContent #mainColumn,
-html.hideSideColumn .redesignFrontpageDesktop__main
+html.hideSideColumn .redesignFrontpageDesktop__main,
+html.hideSideColumn .frontpageDesktop__main
 {
 	width: 100%;
 }
 
-html.hideSideColumn .redesignFrontpageDesktop[data-v-ID]
+html.hideSideColumn .redesignFrontpageDesktop[data-v-ID],
+html.hideSideColumn .frontpageDesktop[data-v-ID]
 {
 	column-gap: 0;
 	grid-template-columns: minmax(0, 1fr) 0;
@@ -4270,7 +4431,8 @@ html.hideSideColumn .redesignFrontpageDesktop[data-v-ID]
 
 @media (width >= 1203px)
 {
-	html.hideSideColumn .redesignFrontpageDesktop[data-v-ID]
+	html.hideSideColumn .redesignFrontpageDesktop[data-v-ID],
+	html.hideSideColumn .frontpageDesktop[data-v-ID]
 	{
 		width: 1105px;
 	}
@@ -4278,7 +4440,8 @@ html.hideSideColumn .redesignFrontpageDesktop[data-v-ID]
 
 @media (width >= 1371px)
 {
-	html.hideSideColumn .redesignFrontpageDesktop[data-v-ID]
+	html.hideSideColumn .redesignFrontpageDesktop[data-v-ID],
+	html.hideSideColumn .frontpageDesktop[data-v-ID]
 	{
 		width: 1322px;
 	}
@@ -4286,7 +4449,8 @@ html.hideSideColumn .redesignFrontpageDesktop[data-v-ID]
 
 @media (width >= 1539px)
 {
-	html.hideSideColumn .redesignFrontpageDesktop[data-v-ID]
+	html.hideSideColumn .redesignFrontpageDesktop[data-v-ID],
+	html.hideSideColumn .frontpageDesktop[data-v-ID]
 	{
 		width: 1538px;
 	}
