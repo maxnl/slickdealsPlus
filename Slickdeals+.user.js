@@ -4,7 +4,7 @@
 // @namespace    V@no
 // @description  Various enhancements, such as ad-block, price difference and more.
 // @match        https://slickdeals.net/*
-// @version      26.11.35
+// @version      26.11.36
 // @license      MIT
 // @homepageURL  https://github.com/maxnl/slickdealsPlus
 // @supportURL   https://github.com/maxnl/slickdealsPlus/issues
@@ -20,7 +20,7 @@
 "use strict";
 
 console.log("Slickdeals+ is starting");
-const VERSION = "26.11.35";
+const VERSION = "26.11.36";
 /* Display only, deliberately kept out of VERSION.
  *
  * VERSION is not just a label: resolveUrl() sends it as a path segment to the
@@ -34,8 +34,8 @@ const VERSION = "26.11.35";
  * the link cache are keyed by the literals in LocalStorageName, not by script
  * identity, so renaming the script cannot orphan them. */
 const FORK = "maxnl fork";
-const CHANGES = `! Amazon size and color links go to their own product, not the page with no size picked
-# read from the ASIN the link itself states - no request needed`;
+const CHANGES = `! links that resolved to an affiliate page now go on to the shop the link names
+# when the affiliate URL carries the shop's own URL, e.g. Under Armour via Awin`;
 const linksData = {}; //Object containing data for links.
 const processedMarker = "℗"; //class name indicating that the element has already been processed
 
@@ -2133,6 +2133,8 @@ const processLinks = (node, force) =>
 			if (Array.isArray(url))
 				url = url[0];
 
+			url = embeddedDestination(elLink, url);
+
 			/* Record where this destination came from, so the two settings can
 			 * govern their own path. A u2 value is read straight out of the link
 			 * and costs nothing; anything else came from the resolver, either just
@@ -2207,7 +2209,7 @@ const processLinks = (node, force) =>
 				/* The body is XOR'd against the id it was asked for, so this must
 				 * decode with ask.id and not the natural id - they differ whenever
 				 * askFor() chose a unique one. */
-				response = decodeResolved(ask.id, response);
+				response = embeddedDestination(elLink, decodeResolved(ask.id, response));
 				try
 				{
 					if (!response)
@@ -3014,6 +3016,74 @@ const isDestinationPlausible = (() =>
 		return aHost === aStated || aHost.endsWith("." + aStated) || aStated.endsWith("." + aHost);
 	};
 })();
+
+/**
+ * The stated destination, when an answer carries it inside its own URL.
+ *
+ * Affiliate networks wrap the shop's URL in a parameter of their own. Thread
+ * 20414715 has the case: a link stating `underarmour.com` resolved to
+ * `awin1.com/cread.php?...&ued=https%3A%2F%2Fwww.underarmour.com%2F...`. The
+ * answer was accepted as it stood, because a link asked under an id unique to
+ * it skips the host check - a cross-host answer there can be a genuine
+ * redirect (see processLinks()) - so the Awin hop was applied and cached.
+ *
+ * Nothing here knows about Awin, or about any network. The anchor states
+ * where it goes; if the answer is elsewhere and one of its own parameters is
+ * a URL on the stated host, that parameter is the destination. A parameter
+ * on any other host is ignored, so an answer holding unrelated URLs - a
+ * return address, a tracking callback - is left exactly as it was, and an
+ * anchor stating nothing is never touched. Nested wrappers are followed a
+ * few levels, and a value encoded twice is decoded once more.
+ * @function
+ * @param {HTMLElement} elLink - The anchor, for the host it states.
+ * @param {string} url - The destination as resolved, unwrapped or cached.
+ * @returns {string} the URL on the stated host, or `url` unchanged
+ */
+const embeddedDestination = (elLink, url, depth = 0) =>
+{
+	if (!url || isDestinationPlausible(elLink, url))
+		return url;
+
+	let params;
+	try
+	{
+		params = new URL(url).searchParams;
+	}
+	catch
+	{
+		return url;
+	}
+	for (const value of params.values())
+	{
+		let candidate = value.trim();
+		if (/^https?%3a/i.test(candidate))
+		{
+			try
+			{
+				candidate = decodeURIComponent(candidate);
+			}
+			catch
+			{
+				continue;
+			}
+		}
+		if (!/^https?:\/\//i.test(candidate))
+			continue;
+
+		if (isDestinationPlausible(elLink, candidate))
+			return candidate;
+
+		/* A URL on some other host may itself be a wrapper around the stated
+		 * one. Followed a few levels, and taken only if it gets there. */
+		if (depth < 2)
+		{
+			const inner = embeddedDestination(elLink, candidate, depth + 1);
+			if (inner !== candidate)
+				return inner;
+		}
+	}
+	return url;
+};
 
 /**
  * Injects custom CSS into the document.
